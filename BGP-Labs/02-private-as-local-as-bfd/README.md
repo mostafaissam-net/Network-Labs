@@ -26,7 +26,9 @@ A hands-on BGP lab covering four tasks that a service provider commonly needs:
 
 ## Topology
 
-Tasks 1 and 2 use this chain. AS 100 is the service-provider core built in the Route Reflector lab (EIGRP underlay, iBGP).
+![Topology](images/topology.png)
+
+AS 100 is the service-provider core built in the Route Reflector lab (EIGRP underlay, iBGP). Tasks 1 and 2 use the chain R4, R8, R12 and R13. Tasks 3 and 4 use R1, R5 and R11 (left side of the topology).
 
 ```
    AS 100                AS 800                AS 65012 (private)         AS 900
@@ -43,8 +45,6 @@ Tasks 1 and 2 use this chain. AS 100 is the service-provider core built in the R
 | R13 | 900 | Customer with a public AS, behind R12 |
 
 **Private AS range:** 64512 to 65534 (16-bit). These numbers must not appear on the public Internet.
-
-Tasks 3 and 4 use a separate part of the topology (R1, R5 and R11). See their sections.
 
 ---
 
@@ -107,22 +107,22 @@ The private AS 65012 no longer appears anywhere on R4.
 
 ## Task 3: Local AS (with replace-as)
 
-**Scenario (acquisition):** R11 belongs to a company that was acquired, so its AS number changes from **1100** to a new number. R5 (AS 500) is a neighbor owned by someone else, and its configuration must **not** change.
+**Scenario (acquisition):** R11 belongs to a company that was acquired, so its AS number changes from **110** to **1110**. R5 (AS 500) is a neighbor owned by someone else, and its configuration must **not** change.
 
 ```
-R1 (AS 100) ──── R5 (AS 500) ──── R11 (AS 1100 → new AS)
+R1 (AS 100) ──── R5 (AS 500) ──── R11 (AS 110 → AS 1110)
 ```
 
-**Problem:** if R11 simply changes its AS, R5 still expects `remote-as 1100`, so the session drops.
+**Problem:** if R11 simply changes its AS, R5 still expects `remote-as 110`, so the session drops.
 
 **Solution (configured on R11 only):**
 
-Step 1: keep the session up by telling R5 that R11 is still AS 1100.
+Step 1: keep the session up by telling R5 that R11 is still AS 110.
 
 ```
-router bgp <NEW-AS>
+router bgp 1110
  neighbor <R5-IP> remote-as 500
- neighbor <R5-IP> local-as 1100
+ neighbor <R5-IP> local-as 110
 ```
 
 The session comes back, but the AS-Path now contains **both** numbers (old and new).
@@ -130,21 +130,21 @@ The session comes back, but the AS-Path now contains **both** numbers (old and n
 Step 2: hide the new AS number.
 
 ```
-router bgp <NEW-AS>
- neighbor <R5-IP> local-as 1100 no-prepend replace-as
+router bgp 1110
+ neighbor <R5-IP> local-as 110 no-prepend replace-as
 ```
 
 | Option | Meaning |
 |---|---|
-| `local-as 1100` | Present AS 1100 to this neighbor |
+| `local-as 110` | Present AS 110 to this neighbor |
 | `no-prepend` | Do not prepend the local-as to routes **received** from this neighbor |
 | `replace-as` | Prepend **only** the local-as to routes sent to this neighbor, so the real (new) AS is hidden |
 
-**Result:** the neighbors see only the old AS number (1100). The new AS is invisible to them.
+**Result:** the neighbors see only the old AS number (110). The new AS is invisible to them.
 
 **Why it matters:** during mergers and migrations you avoid asking every peer to change its configuration at the same time.
 
-> The neighbor side (R5) is unchanged: `neighbor <R11-IP> remote-as 1100`.
+> The neighbor side (R5) is unchanged: `neighbor <R11-IP> remote-as 110`.
 
 ---
 
